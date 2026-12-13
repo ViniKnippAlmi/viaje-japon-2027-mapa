@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa satélite · Viaje a Japón 2027</title>
+<style>
+:root{--ver:#d8402b;--ink:#1b2440}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font:15px/1.4 system-ui,"Segoe UI",sans-serif;color:var(--ink)}
+header{position:absolute;z-index:5;top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+header>*{pointer-events:auto}
+.chip{border:0;background:#fff;border-radius:999px;padding:8px 12px;min-height:38px;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.3);display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:var(--ink);color:#fff}
+.dot{width:10px;height:10px;border-radius:50%}
+#map{position:absolute;inset:0}
+#msg{position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;background:#f6f1e7}
+#msg div{max-width:520px}
+.iw b{font-size:15px}.iw a{color:#1a5fd1}
+</style>
+</head>
+<body>
+<div id="map" role="region" aria-label="Mapa satélite del viaje"></div>
+<header>
+ <div id="cities" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+ <div id="layers" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+ <button class="chip" id="labels" aria-pressed="true">Nombres</button>
+</header>
+<div id="msg"><div><h2>Falta la clave de Google Maps</h2><p>Pega la clave de la Maps JavaScript API en <code>config.js</code>. Mientras tanto, la web principal del viaje sigue teniendo su mapa propio.</p></div></div>
+<script src="config.js"></script>
+<script>
+{
+const CAT={turismo:{n:'Turismo',c:'#d8402b'},tiendas:{n:'Tiendas',c:'#9b59d0'},restaurantes:{n:'Restaurantes',c:'#ff9a1f'},motor:{n:'Motor',c:'#17b3a8'},transporte:{n:'Transporte',c:'#3b82f6'},hoteles:{n:'Hoteles',c:'#22c55e'}};
+const CITIES={Tokio:[35.69,139.74,12],Osaka:[34.68,135.5,13],Kioto:[35.0,135.76,13],Nara:[34.68,135.82,14],Himeji:[34.83,134.69,15],'Lago Biwa':[35.2,136.05,11],Fuji:[35.4,138.85,11]};
+const on={turismo:true,tiendas:true,restaurantes:true,motor:true,transporte:false,hoteles:true};
+const q=new URLSearchParams(location.search);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gm=(lat,lng)=>`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+const dir=(lat,lng)=>`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=transit`;
+const key=window.GMAPS_KEY;
+if(!key){document.getElementById('msg').style.display='grid'}
+else{const s=document.createElement('script');s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&callback=initMap&v=weekly&language=es&region=JP';s.async=true;document.head.appendChild(s)}
+window.initMap=async function(){
+ const [places,hotels]=await Promise.all(['data/places.json','data/hotels.json'].map(u=>fetch(u).then(r=>r.json())));
+ let city=CITIES[q.get('city')]?q.get('city'):'Osaka';
+ const map=new google.maps.Map(document.getElementById('map'),{center:{lat:CITIES[city][0],lng:CITIES[city][1]},zoom:CITIES[city][2],mapTypeId:'hybrid',tilt:0,mapTypeControl:false,streetViewControl:true,fullscreenControl:true,clickableIcons:false});
+ const iw=new google.maps.InfoWindow();
+ const groups={};Object.keys(CAT).forEach(k=>groups[k]=[]);const byId={};
+ const mk=(cat,lat,lng,html,scale=7,id)=>{const m=new google.maps.Marker({position:{lat,lng},icon:{path:google.maps.SymbolPath.CIRCLE,scale,fillColor:CAT[cat].c,fillOpacity:1,strokeColor:'#fff',strokeWeight:2},title:html.replace(/<[^>]+>/g,' ').slice(0,80)});m.addListener('click',()=>{iw.setContent(html);iw.open({map,anchor:m})});groups[cat].push(m);if(id)byId[id]=m;return m};
+ const st={};
+ for(const p of places){
+  const cat=CAT[p.cat]?p.cat:'turismo';
+  mk(cat,p.lat,p.lng,`<div class="iw"><b>${esc(p.name)}</b><br>${esc(p.city)} · ${esc(CAT[cat].n)}${p.hours?'<br>'+esc(p.hours):''}${p.station?`<br>Estación: ${esc(p.station.name)}${p.station.walkMin?' · '+esc(p.station.walkMin)+' min':''}`:''}<br><a href="${dir(p.lat,p.lng)}" target="_blank" rel="noopener">Cómo llegar</a> · <a href="${gm(p.lat,p.lng)}" target="_blank" rel="noopener">Google Maps</a></div>`,7,p.id);
+  for(const s of [p.station,p.bus])if(s){const k=s.name;(st[k]=st[k]||{...s,bus:s===p.bus,for:[]}).for.push(p.name)}
+ }
+ for(const h of hotels){
+  mk('hoteles',h.lat,h.lng,`<div class="iw"><b>${esc(h.name)}</b><br>Hotel ${esc(h.status)} · ${esc(h.city)}<br><a href="${gm(h.lat,h.lng)}" target="_blank" rel="noopener">Google Maps</a></div>`,h.status==='elegido'?9:6,h.id);
+  for(const s of h.stations)(st[s.name]=st[s.name]||{...s,for:[]}).for.push(h.name);
+ }
+ for(const [k,s] of Object.entries(st))mk('transporte',s.lat,s.lng,`<div class="iw"><b>${s.bus?'Bus: ':'Estación: '}${esc(k)}</b><br>Cerca de: ${s.for.map(esc).join(', ')}</div>`,s.bus?4:5);
+ const apply=()=>{for(const k in groups)groups[k].forEach(m=>m.setMap(on[k]?map:null));
+  document.getElementById('layers').innerHTML=Object.entries(CAT).map(([k,v])=>`<button class="chip" data-l="${k}" aria-pressed="${on[k]}"><span class="dot" style="background:${v.c}"></span>${v.n}</button>`).join('')};
+ const cities=()=>{document.getElementById('cities').innerHTML=Object.keys(CITIES).map(c=>`<button class="chip" data-c="${esc(c)}" aria-pressed="${c===city}">${esc(c)}</button>`).join('')};
+ document.getElementById('layers').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(b){on[b.dataset.l]=!on[b.dataset.l];apply()}});
+ document.getElementById('cities').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;city=b.dataset.c;const v=CITIES[city];map.panTo({lat:v[0],lng:v[1]});map.setZoom(v[2]);cities()});
+ document.getElementById('labels').addEventListener('click',e=>{const l=map.getMapTypeId()==='hybrid';map.setMapTypeId(l?'satellite':'hybrid');e.currentTarget.setAttribute('aria-pressed',!l)});
+ apply();cities();
+ const pid=q.get('p');if(pid&&byId[pid]){const m=byId[pid];map.setCenter(m.getPosition());map.setZoom(17);google.maps.event.trigger(m,'click')}
+};
+}
+</script>
+</body>
+</html>
