@@ -27,7 +27,7 @@ header>*{pointer-events:auto}
  <button class="chip" id="labels" aria-pressed="true">Nombres</button>
 </header>
 <div id="msg"><div><h2>Falta la clave de Google Maps</h2><p>Pega la clave de la Maps JavaScript API en <code>config.js</code>. Mientras tanto, la web principal del viaje sigue teniendo su mapa propio.</p></div></div>
-<script src="config.js"></script>
+<script src="config.js?v=2"></script>
 <script>
 {
 const CAT={turismo:{n:'Turismo',c:'#d8402b'},tiendas:{n:'Tiendas',c:'#9b59d0'},restaurantes:{n:'Restaurantes',c:'#ff9a1f'},motor:{n:'Motor',c:'#17b3a8'},transporte:{n:'Transporte',c:'#3b82f6'},hoteles:{n:'Hoteles',c:'#22c55e'}};
@@ -39,7 +39,7 @@ const gm=(lat,lng)=>`https://www.google.com/maps/search/?api=1&query=${lat},${ln
 const dir=(lat,lng)=>`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=transit`;
 const key=window.GMAPS_KEY;
 if(!key){document.getElementById('msg').style.display='grid'}
-else{const s=document.createElement('script');s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&callback=initMap&v=weekly&language=es&region=JP';s.async=true;document.head.appendChild(s)}
+else{const s=document.createElement('script');s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&callback=initMap&loading=async&v=weekly&language=es&region=JP';s.async=true;document.head.appendChild(s)}
 window.initMap=async function(){
  const [places,hotels]=await Promise.all(['data/places.json','data/hotels.json'].map(u=>fetch(u).then(r=>r.json())));
  let city=CITIES[q.get('city')]?q.get('city'):'Osaka';
