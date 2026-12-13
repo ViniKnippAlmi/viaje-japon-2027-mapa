@@ -16,6 +16,7 @@ header>*{pointer-events:auto}
 #map{position:absolute;inset:0}
 #msg{position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;background:#f6f1e7}
 #msg div{max-width:520px}
+#legend{position:absolute;z-index:6;right:10px;bottom:110px;background:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 2px 10px rgba(0,0,0,.35);display:grid;grid-template-columns:repeat(2,minmax(0,auto));gap:4px 14px;max-width:calc(100% - 20px);font-size:13px}#legend span{display:flex;align-items:center;gap:6px}#legend[hidden]{display:none}
 .iw b{font-size:15px}.iw a{color:#1a5fd1}
 </style>
 </head>
@@ -25,9 +26,12 @@ header>*{pointer-events:auto}
  <div id="cities" style="display:flex;flex-wrap:wrap;gap:6px"></div>
  <div id="layers" style="display:flex;flex-wrap:wrap;gap:6px"></div>
  <button class="chip" id="labels" aria-pressed="true">Nombres</button>
+ <button class="chip" id="legbtn" aria-expanded="false">Leyenda</button>
 </header>
+<div id="legend" hidden></div>
 <div id="msg"><div><h2>Falta la clave de Google Maps</h2><p>Pega la clave de la Maps JavaScript API en <code>config.js</code>. Mientras tanto, la web principal del viaje sigue teniendo su mapa propio.</p></div></div>
 <script src="config.js?v=2"></script>
+<script src="icons.js?v=1"></script>
 <script>
 {
 const CAT={turismo:{n:'Turismo',c:'#d8402b'},tiendas:{n:'Tiendas',c:'#9b59d0'},restaurantes:{n:'Restaurantes',c:'#ff9a1f'},motor:{n:'Motor',c:'#17b3a8'},transporte:{n:'Transporte',c:'#3b82f6'},hoteles:{n:'Hoteles',c:'#22c55e'}};
@@ -46,18 +50,19 @@ window.initMap=async function(){
  const map=new google.maps.Map(document.getElementById('map'),{center:{lat:CITIES[city][0],lng:CITIES[city][1]},zoom:CITIES[city][2],mapTypeId:'hybrid',tilt:0,mapTypeControl:false,streetViewControl:true,fullscreenControl:true,clickableIcons:false});
  const iw=new google.maps.InfoWindow();
  const groups={};Object.keys(CAT).forEach(k=>groups[k]=[]);const byId={};
- const mk=(cat,lat,lng,html,scale=7,id)=>{const m=new google.maps.Marker({position:{lat,lng},icon:{path:google.maps.SymbolPath.CIRCLE,scale,fillColor:CAT[cat].c,fillOpacity:1,strokeColor:'#fff',strokeWeight:2},title:html.replace(/<[^>]+>/g,' ').slice(0,80)});m.addListener('click',()=>{iw.setContent(html);iw.open({map,anchor:m})});groups[cat].push(m);if(id)byId[id]=m;return m};
+ const I=window.TRIP_ICONS;
+ const mk=(cat,lat,lng,html,size=34,id,type,ring)=>{const m=new google.maps.Marker({position:{lat,lng},zIndex:cat==='transporte'?1:cat==='hoteles'?3:2,icon:{url:I.url(type,size,ring),scaledSize:new google.maps.Size(size,size),anchor:new google.maps.Point(size/2,size/2)},title:html.replace(/<[^>]+>/g,' ').slice(0,80)});m.addListener('click',()=>{iw.setContent(html);iw.open({map,anchor:m})});groups[cat].push(m);if(id)byId[id]=m;return m};
  const st={};
  for(const p of places){
   const cat=CAT[p.cat]?p.cat:'turismo';
-  mk(cat,p.lat,p.lng,`<div class="iw"><b>${esc(p.name)}</b><br>${esc(p.city)} · ${esc(CAT[cat].n)}${p.hours?'<br>'+esc(p.hours):''}${p.station?`<br>Estación: ${esc(p.station.name)}${p.station.walkMin?' · '+esc(p.station.walkMin)+' min':''}`:''}<br><a href="${dir(p.lat,p.lng)}" target="_blank" rel="noopener">Cómo llegar</a> · <a href="${gm(p.lat,p.lng)}" target="_blank" rel="noopener">Google Maps</a></div>`,7,p.id);
+  mk(cat,p.lat,p.lng,`<div class="iw"><b>${esc(p.name)}</b><br>${esc(p.city)} · ${esc(CAT[cat].n)}${p.hours?'<br>'+esc(p.hours):''}${p.station?`<br>Estación: ${esc(p.station.name)}${p.station.walkMin?' · '+esc(p.station.walkMin)+' min':''}`:''}<br><a href="${dir(p.lat,p.lng)}" target="_blank" rel="noopener">Cómo llegar</a> · <a href="${gm(p.lat,p.lng)}" target="_blank" rel="noopener">Google Maps</a></div>`,34,p.id,I.typeOf(p));
   for(const s of [p.station,p.bus])if(s){const k=s.name;(st[k]=st[k]||{...s,bus:s===p.bus,for:[]}).for.push(p.name)}
  }
  for(const h of hotels){
-  mk('hoteles',h.lat,h.lng,`<div class="iw"><b>${esc(h.name)}</b><br>Hotel ${esc(h.status)} · ${esc(h.city)}<br><a href="${gm(h.lat,h.lng)}" target="_blank" rel="noopener">Google Maps</a></div>`,h.status==='elegido'?9:6,h.id);
+  mk('hoteles',h.lat,h.lng,`<div class="iw"><b>${esc(h.name)}</b><br>Hotel ${esc(h.status)} · ${esc(h.city)}<br><a href="${gm(h.lat,h.lng)}" target="_blank" rel="noopener">Google Maps</a></div>`,h.status==='elegido'?40:32,h.id,'hotel',h.status==='elegido');
   for(const s of h.stations)(st[s.name]=st[s.name]||{...s,for:[]}).for.push(h.name);
  }
- for(const [k,s] of Object.entries(st))mk('transporte',s.lat,s.lng,`<div class="iw"><b>${s.bus?'Bus: ':'Estación: '}${esc(k)}</b><br>Cerca de: ${s.for.map(esc).join(', ')}</div>`,s.bus?4:5);
+ for(const [k,s] of Object.entries(st))mk('transporte',s.lat,s.lng,`<div class="iw"><b>${s.bus?'Bus: ':'Estación: '}${esc(k)}</b><br>Cerca de: ${s.for.map(esc).join(', ')}</div>`,s.bus?22:26,null,s.bus?'bus':'estacion');
  const apply=()=>{for(const k in groups)groups[k].forEach(m=>m.setMap(on[k]?map:null));
   document.getElementById('layers').innerHTML=Object.entries(CAT).map(([k,v])=>`<button class="chip" data-l="${k}" aria-pressed="${on[k]}"><span class="dot" style="background:${v.c}"></span>${v.n}</button>`).join('')};
  const cities=()=>{document.getElementById('cities').innerHTML=Object.keys(CITIES).map(c=>`<button class="chip" data-c="${esc(c)}" aria-pressed="${c===city}">${esc(c)}</button>`).join('')};
@@ -65,6 +70,8 @@ window.initMap=async function(){
  document.getElementById('cities').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;city=b.dataset.c;const v=CITIES[city];map.panTo({lat:v[0],lng:v[1]});map.setZoom(v[2]);cities()});
  document.getElementById('labels').addEventListener('click',e=>{const l=map.getMapTypeId()==='hybrid';map.setMapTypeId(l?'satellite':'hybrid');e.currentTarget.setAttribute('aria-pressed',!l)});
  apply();cities();
+ const leg=document.getElementById('legend');leg.innerHTML=I.TYPES.map(t=>`<span><img src="${I.url(t,22)}" width="22" height="22" alt="">${esc(I.NAMES[t])}</span>`).join('')+'<span><img src="'+I.url('hotel',22,true)+'" width="22" height="22" alt="">Hotel elegido</span>';
+ document.getElementById('legbtn').addEventListener('click',e=>{leg.hidden=!leg.hidden;e.currentTarget.setAttribute('aria-expanded',!leg.hidden)});
  const pid=q.get('p');if(pid&&byId[pid]){const m=byId[pid];map.setCenter(m.getPosition());map.setZoom(17);google.maps.event.trigger(m,'click')}
 };
 }
